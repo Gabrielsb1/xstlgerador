@@ -607,9 +607,21 @@ app.post('/api/gerar-stl', async (req, res) => {
     const stlBuffer = await fs.readFile(stlPath);
 
     const prefix = MODEL_SPECS[modelo].prefix;
-    const safeFile = `${prefix}-${nome.replace(/[^\p{L}\p{N}\-]+/gu, '_')}.stl`;
+    // Header `filename="..."` precisa ser ASCII em alguns proxies/ambientes.
+    // Mantemos um fallback ASCII e usamos `filename*` para UTF-8.
+    const baseUtf8 = `${prefix}-${nome.replace(/[^\p{L}\p{N}\-]+/gu, '_')}`.trim();
+    const baseAscii = baseUtf8
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '') // remove acentos
+      .replace(/[^A-Za-z0-9_.-]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const safeFileUtf8 = `${baseUtf8 || prefix}.stl`;
+    const safeFileAscii = `${baseAscii || prefix}.stl`;
     res.setHeader('Content-Type', 'model/stl');
-    res.setHeader('Content-Disposition', `attachment; filename="${safeFile}"; filename*=UTF-8''${encodeURIComponent(safeFile)}`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${safeFileAscii}"; filename*=UTF-8''${encodeURIComponent(safeFileUtf8)}`
+    );
     res.send(stlBuffer);
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Erro ao gerar STL.';
